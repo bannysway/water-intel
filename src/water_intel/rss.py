@@ -50,7 +50,7 @@ def generate_feed(
     fg = FeedGenerator()
     feed_url = os.getenv(
         "WATER_INTEL_FEED_LINK",
-        "https://bannysway.github.io/water-intel/feed.xml",
+        "https://bannysway.github.io/water-intel/rss.xml",
     )
     site_url = os.getenv(
         "WATER_INTEL_SITE_LINK",

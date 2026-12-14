@@ -33,12 +33,12 @@ description: 水处理行业情报管线（Water-Intel）双端通用执行说�
    ```bash
    cd /Users/bannysway/WorkBuddy/CWEG/water-intel && uv run water-intel publish
    ```
-   - 仅筛选 `score >= 7` 的条目生成标准 RSS 2.0：`docs/feed.xml`（保留最近 50 条，按时间倒序，标题格式 `[分数分 | 分类] 精简标题`）。
-   - 若 `docs/feed.xml` 有实质变更且已配置远程仓库，自动执行 `git add docs/feed.xml && git commit && git push`。
+   - 仅筛选 `score >= 7` 的条目生成标准 RSS 2.0：`docs/rss.xml`（保留最近 50 条，按时间倒序，标题格式 `[分数分 | 分类] 精简标题`）。
+   - 若 `docs/rss.xml` 有实质变更且已配置远程仓库，自动执行 `git add docs/rss.xml && git commit && git push`。
    - 本地测试可追加 `--no-push`。
 
 5. **输出简短执行简报**
-   用 5–10 行汇报：启用信源数 / 异常信源、新增条数 / ≥7 分入围条数、入围标题清单（前 5 条）、`docs/feed.xml` 当前总数与 Git 推送状态。
+   用 5–10 行汇报：启用信源数 / 异常信源、新增条数 / ≥7 分入围条数、入围标题清单（前 5 条）、`docs/rss.xml` 当前总数与 Git 推送状态。
 
 ---
 
@@ -51,7 +51,7 @@ description: 水处理行业情报管线（Water-Intel）双端通用执行说�
 1. 运行 `cd /Users/bannysway/WorkBuddy/CWEG/water-intel && uv run water-intel fetch` 抓取并去重；
 2. 若新增条目为 0，直接汇报结束；
 3. 否则读取 `rules/scoring.md` 和 `workspace/pending.json`，严格按水务集团总部实战口径逐条打分并写纯 JSON 到 `workspace/scored.json`（scored_by 填 "workbuddy"；所有条目含 0–6 分都写入以便去重；≥7 分摘要必须包含【核心要点与量化指标】【时间口径】【对水务运营的实际影响】；严禁编造数字）；
-4. 运行 `cd /Users/bannysway/WorkBuddy/CWEG/water-intel && uv run water-intel publish` 入库、更新 `docs/feed.xml` 并自动推送 GitHub；
+4. 运行 `cd /Users/bannysway/WorkBuddy/CWEG/water-intel && uv run water-intel publish` 入库、更新 `docs/rss.xml` 并自动推送 GitHub；
 5. 输出简短中文执行简报（新增数、入围数、前 5 条标题、异常信源与 Git 推送结果）。
 ```
 
@@ -62,7 +62,7 @@ description: 水处理行业情报管线（Water-Intel）双端通用执行说�
 1. 在 `/Users/bannysway/WorkBuddy/CWEG/water-intel` 下运行 `uv run water-intel fetch`；
 2. 若 `workspace/pending.json` 中 `total_new` 为 0，输出简报后结束；
 3. 读取 `rules/scoring.md` 与 `workspace/pending.json`，严格按 Schema 与三段摘要结构逐条打分（scored_by 填 "antigravity"，禁止编造原文没有的数字，所有条目均写入 `workspace/scored.json`）；
-4. 运行 `uv run water-intel publish` 更新 `state.db`、`docs/feed.xml` 并推送 GitHub；
+4. 运行 `uv run water-intel publish` 更新 `state.db`、`docs/rss.xml` 并推送 GitHub；
 5. 汇报抓取/入围数量、异常信源、入围要点与推送结果。
 ```
 

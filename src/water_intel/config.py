@@ -20,7 +20,7 @@ WORKSPACE_DIR = PROJECT_ROOT / "workspace"
 PENDING_PATH = WORKSPACE_DIR / "pending.json"
 SCORED_PATH = WORKSPACE_DIR / "scored.json"
 DOCS_DIR = PROJECT_ROOT / "docs"
-FEED_PATH = DOCS_DIR / "feed.xml"
+FEED_PATH = DOCS_DIR / "rss.xml"
 STATE_DB_PATH = PROJECT_ROOT / "state.db"
 ENV_PATH = PROJECT_ROOT / ".env"
 
