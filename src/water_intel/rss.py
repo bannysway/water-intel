@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
@@ -72,17 +72,21 @@ def generate_feed(
     # Use scored_at as RSS pubDate so newly discovered items are never aged out
     # by RSS readers with short retention windows (e.g. Folo free plan 7-day cap);
     # original document dates remain explicitly stated inside 【时间口径】.
+    used_timestamps: set[int] = set()
     for item in reversed(selected):
         fe = fg.add_entry()
         score_str = _format_score(float(item["score"]))
         category = str(item["category"]).strip()
         raw_title = str(item["title"]).strip()
         fe.title(f"[{score_str}分 | {category}] {raw_title}")
-        fe.id(str(item["url"]))
+        fe.guid(str(item["url"]), permalink=True)
         fe.link(href=str(item["url"]))
         fe.category(term=category)
 
         pub_dt = _parse_dt(item.get("scored_at") or item.get("published_at"))
+        while int(pub_dt.timestamp()) in used_timestamps:
+            pub_dt = pub_dt - timedelta(minutes=1)
+        used_timestamps.add(int(pub_dt.timestamp()))
         fe.pubDate(pub_dt)
 
         summary_raw = str(item.get("summary") or "").strip()
