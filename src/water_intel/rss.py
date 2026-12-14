@@ -79,16 +79,20 @@ def generate_feed(
         pub_dt = _parse_dt(item.get("published_at") or item.get("scored_at"))
         fe.pubDate(pub_dt)
 
-        summary = html.escape(str(item.get("summary") or ""))
+        summary_raw = str(item.get("summary") or "").strip()
+        summary_lines = [html.escape(ln.strip()) for ln in summary_raw.splitlines() if ln.strip()]
+        summary_html = "".join(f"<p>{ln}</p>" for ln in summary_lines) if summary_lines else ""
         reason = html.escape(str(item.get("reason") or ""))
         source = html.escape(str(item.get("source_name") or ""))
+        item_url = html.escape(str(item["url"]), quote=True)
         metrics = item.get("key_metrics") or []
-        parts = [f"<p>{summary}</p>"]
+        parts = [summary_html] if summary_html else []
         if metrics:
             m_text = html.escape("、".join(str(m) for m in metrics))
             parts.append(f"<p><strong>关键指标：</strong>{m_text}</p>")
         if reason:
             parts.append(f"<p><strong>评分依据：</strong>{reason}</p>")
+        parts.append(f"<p><a href=\"{item_url}\">原文链接</a></p>")
         meta = f"评分：{score_str}/10 | 分类：{html.escape(category)}"
         if source:
             meta += f" | 来源：{source}"

@@ -29,7 +29,8 @@ _DEFAULT_HEADERS = {
 }
 
 _NOISE_TITLE_RE = re.compile(
-    r"^(首页|更多|返回|上一页|下一页|登录|注册|关于我们|联系我们|网站声明|版权声明|隐私政策|English|中文)$",
+    r"^(首页|更多|返回|上一页|下一页|登录|注册|关于我们|联系我们|网站声明|版权声明|隐私政策|English|中文|有色金属期现价格指数)$"
+    r"|生意社关于BPI指数和行业指数的样本调整公告",
     re.I,
 )
 
@@ -62,7 +63,17 @@ def _html_to_markdown(html_text: str, max_chars: int = 3000) -> str:
     soup = BeautifulSoup(html_text, "html.parser")
     for tag in soup(["script", "style", "noscript", "svg", "header", "footer", "nav", "aside"]):
         tag.decompose()
-    main = soup.find("article") or soup.find("main") or soup.body or soup
+    # Drop common navigation/menu containers before extracting body
+    for sel in (".nav", ".navbar", ".header", ".footer", ".sidebar", ".top-nav", ".breadcrumb", "#nav", "#header", "#footer"):
+        for node in soup.select(sel):
+            node.decompose()
+    main = (
+        soup.find("article")
+        or soup.select_one(".article-content, .news-content, .detail-content, .content_text, .TRS_Editor, #content, .main-content")
+        or soup.find("main")
+        or soup.body
+        or soup
+    )
     raw_md = md(str(main), heading_style="ATX", strip=["img"])
     return _clean_markdown(raw_md, max_chars=max_chars)
 
@@ -186,7 +197,7 @@ def _extract_links_from_listing(
         # Prefer links pointing to same host or containing article-like paths/dates
         is_same_host = parts.netloc.lower() == base_host
         has_article_hint = bool(
-            re.search(r"(\d{4}[-/]?\d{2}|\d{5,}|\.s?html?$)", parts.path, re.I)
+            re.search(r"(\d{4}[-/]?\d{2}|\d{5,}|/news/\d+|detail-\d+|\.s?html?$)", parts.path, re.I)
         )
         if not (is_same_host and has_article_hint):
             continue
@@ -294,6 +305,7 @@ async def fetch_web_source(
     source: SourceConfig,
     db: StateDB,
     use_crawl4ai: bool = True,
+    seen_batch: set[str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Fetch a web listing page via crawl4ai (fallback httpx) and extract new articles."""
     stat: dict[str, Any] = {
@@ -315,7 +327,7 @@ async def fetch_web_source(
         stat["error"] = str(exc)
         return [], stat
 
-    links = _extract_links_from_listing(listing_html, source.url, max_items=source.max_items * 2)
+    links = _extract_links_from_listing(listing_html, source.url, max_items=source.max_items * 5)
     stat["fetched"] = len(links)
     new_items: list[dict[str, Any]] = []
 
@@ -325,7 +337,7 @@ async def fetch_web_source(
         norm_url = link["url"]
         title = link["title"]
         item_id = make_item_id(norm_url, title)
-        if db.is_seen(item_id, norm_url):
+        if db.is_seen(item_id, norm_url) or (seen_batch is not None and item_id in seen_batch):
             stat["skipped_seen"] += 1
             continue
 
@@ -336,15 +348,20 @@ async def fetch_web_source(
                 art_html, art_md, art_engine = await _fetch_page(
                     norm_url, source.timeout_seconds, use_crawl4ai=use_crawl4ai
                 )
-                content_md = (
-                    _clean_markdown(art_md, max_chars=source.max_content_chars)
-                    if art_md
-                    else _html_to_markdown(art_html, max_chars=source.max_content_chars)
-                )
+                # Prefer cleaned HTML main-body extraction to drop navbar boilerplate
+                cleaned_html_md = _html_to_markdown(art_html, max_chars=source.max_content_chars)
+                if len(cleaned_html_md) >= 60:
+                    content_md = cleaned_html_md
+                elif art_md:
+                    content_md = _clean_markdown(art_md, max_chars=source.max_content_chars)
+                else:
+                    content_md = cleaned_html_md
             except Exception as exc:
                 logger.warning("Article fetch failed for %s: %s", norm_url, exc)
                 content_md = f"（正文抓取失败：{exc}）"
 
+        if seen_batch is not None:
+            seen_batch.add(item_id)
         new_items.append(
             {
                 "id": item_id,
@@ -379,13 +396,16 @@ async def fetch_all_sources(
         if source.type == "rss":
             items, st = await fetch_rss_source(source, db, use_crawl4ai=use_crawl4ai)
         else:
-            items, st = await fetch_web_source(source, db, use_crawl4ai=use_crawl4ai)
+            items, st = await fetch_web_source(
+                source, db, use_crawl4ai=use_crawl4ai, seen_batch=seen_batch
+            )
 
         deduped_items: list[dict[str, Any]] = []
         for it in items:
-            if it["id"] in seen_batch:
-                continue
-            seen_batch.add(it["id"])
+            if source.type == "rss":
+                if it["id"] in seen_batch:
+                    continue
+                seen_batch.add(it["id"])
             deduped_items.append(it)
         st["new"] = len(deduped_items)
         all_items.extend(deduped_items)

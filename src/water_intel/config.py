@@ -43,6 +43,7 @@ def ensure_runtime_dirs() -> None:
     WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("CRAWL4_AI_BASE_DIRECTORY", str(WORKSPACE_DIR / ".crawl4ai"))
+    os.environ.setdefault("CRAWL4AI_NO_CLOUD_NOTICE", "1")
 
 
 def load_env() -> None:
