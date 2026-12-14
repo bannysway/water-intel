@@ -2,13 +2,13 @@
 <rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" version="2.0">
   <channel>
     <title>Water-Intel 水处理行业情报</title>
-    <link>https://bannysway.github.io/water-intel/feed.xml</link>
+    <link>https://bannysway.github.io/water-intel/</link>
     <description>聚焦部委政策、工艺参数、对标企业中标业绩与水处理药剂原料波动的精选情报源（仅保留 ≥7 分）</description>
-    <atom:link href="https://bannysway.github.io/water-intel/feed.xml" rel="self"/>
+    <atom:link href="https://bannysway.github.io/water-intel/feed.xml" rel="self" type="application/rss+xml"/>
     <docs>http://www.rssboard.org/rss-specification</docs>
     <generator>python-feedgen</generator>
     <language>zh-CN</language>
-    <lastBuildDate>Mon, 14 Dec 2026 03:42:51 +0000</lastBuildDate>
+    <lastBuildDate>Mon, 14 Dec 2026 04:14:43 +0000</lastBuildDate>
     <item>
       <title>[9分 | 政策与产业] 工信等部委印发工业园区水污染整治计划及水源地新标</title>
       <link>https://www.mee.gov.cn/ywdt/hjywnews/202612/t20261213_1189290.shtml</link>
@@ -43,7 +43,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：7/10 | 分类：企业与业绩 | 来源：中国水网/E20-市场栏目&lt;/p&gt;</description>
       <guid isPermaLink="false">https://www.h2o-china.com/news/365971.html</guid>
       <category>企业与业绩</category>
-      <pubDate>Mon, 14 Dec 2026 09:45:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 11:45:00 +0800</pubDate>
     </item>
     <item>
       <title>[8分 | 企业与业绩] 湖北孝感5.11亿工业污水厂及管网EPC启动资审</title>
@@ -55,7 +55,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：8/10 | 分类：企业与业绩 | 来源：中国水网/E20-市场栏目&lt;/p&gt;</description>
       <guid isPermaLink="false">https://www.h2o-china.com/news/365969.html</guid>
       <category>企业与业绩</category>
-      <pubDate>Mon, 14 Dec 2026 09:33:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 11:45:00 +0800</pubDate>
     </item>
     <item>
       <title>[9分 | 企业与业绩] 碧水源一周连中两单工业废水项目，合计超5.5亿元</title>
@@ -67,7 +67,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：9/10 | 分类：企业与业绩 | 来源：中国水网/E20-市场栏目&lt;/p&gt;</description>
       <guid isPermaLink="false">https://www.h2o-china.com/news/365967.html</guid>
       <category>企业与业绩</category>
-      <pubDate>Mon, 14 Dec 2026 09:20:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 11:45:00 +0800</pubDate>
     </item>
     <item>
       <title>[9分 | 药剂与原料] 烧碱（液碱）基准价590元/吨，较月初涨5.73%</title>
@@ -79,7 +79,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：9/10 | 分类：药剂与原料 | 来源：生意社-烧碱/液碱&lt;/p&gt;</description>
       <guid isPermaLink="false">https://www.100ppi.com/news/detail-20261214-6630482.html</guid>
       <category>药剂与原料</category>
-      <pubDate>Mon, 14 Dec 2026 08:30:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 11:45:00 +0800</pubDate>
     </item>
     <item>
       <title>[9分 | 政策与产业] 三部门联合印发《工业园区水污染整治攻坚行动计划》</title>
@@ -91,7 +91,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：9/10 | 分类：政策与产业 | 来源：生态环境部-水生态环境司&lt;/p&gt;</description>
       <guid isPermaLink="false">https://www.mee.gov.cn/ywgz/ssthjbh/swrgl/202612/t20261211_1189282.shtml</guid>
       <category>政策与产业</category>
-      <pubDate>Fri, 11 Dec 2026 09:00:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 11:45:00 +0800</pubDate>
     </item>
     <item>
       <title>[9分 | 政策与产业] 饮用水水源地水环境质量标准 GB 3838.1—2026 发布</title>
@@ -103,7 +103,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：9/10 | 分类：政策与产业 | 来源：生态环境部-标准发布&lt;/p&gt;</description>
       <guid isPermaLink="false">https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/shjbh/shjzlbz/202612/t20261208_1188973.shtml</guid>
       <category>政策与产业</category>
-      <pubDate>Tue, 08 Dec 2026 09:00:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 11:45:00 +0800</pubDate>
     </item>
     <item>
       <title>[7分 | 企业与业绩] 首创环保水务类机构间REITs首次扩募成功</title>
@@ -114,7 +114,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：7/10 | 分类：企业与业绩 | 来源：环境与水务产业动态-Google News RSS（测试源）&lt;/p&gt;</description>
       <guid isPermaLink="false">https://news.google.com/rss/articles/CBMib0FVX3lxTE91UktTNEk2Tk9SRjlib1k5QWc3dFBXNGRmVUx3QmZyUlMzcTEzWW82amhKckQyYW1iMi15VFRNSzNxM0NoWnNOUXZmQkg5ek1kSU0yR3BGWDgwaEtza1E3OFhyeG5EMHZrd0tqa0paUQ?oc=5</guid>
       <category>企业与业绩</category>
-      <pubDate>Tue, 24 Nov 2026 16:00:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 10:45:00 +0800</pubDate>
     </item>
     <item>
       <title>[8分 | 政策与产业] 纺织工业水污染物排放标准 GB 4287—2026 发布</title>
@@ -126,7 +126,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：8/10 | 分类：政策与产业 | 来源：生态环境部-标准发布&lt;/p&gt;</description>
       <guid isPermaLink="false">https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/shjbh/swrwpfbz/202606/t20260629_1160476.shtml</guid>
       <category>政策与产业</category>
-      <pubDate>Mon, 29 Jun 2026 09:00:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 11:45:00 +0800</pubDate>
     </item>
     <item>
       <title>[8分 | 政策与产业] 丹江口库区及上游水污染物排放控制标准 GB 47946—2026</title>
@@ -138,7 +138,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：8/10 | 分类：政策与产业 | 来源：生态环境部-标准发布&lt;/p&gt;</description>
       <guid isPermaLink="false">https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/shjbh/swrwpfbz/202606/t20260629_1160475.shtml</guid>
       <category>政策与产业</category>
-      <pubDate>Mon, 29 Jun 2026 09:00:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 11:45:00 +0800</pubDate>
     </item>
     <item>
       <title>[8分 | 政策与产业] 赤水河流域水污染物排放标准 GB 47945—2026</title>
@@ -150,7 +150,7 @@
 &lt;p style='color:#666;font-size:12px;'&gt;评分：8/10 | 分类：政策与产业 | 来源：生态环境部-标准发布&lt;/p&gt;</description>
       <guid isPermaLink="false">https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/shjbh/swrwpfbz/202606/t20260629_1160474.shtml</guid>
       <category>政策与产业</category>
-      <pubDate>Mon, 29 Jun 2026 09:00:00 +0800</pubDate>
+      <pubDate>Mon, 14 Dec 2026 11:45:00 +0800</pubDate>
     </item>
   </channel>
 </rss>

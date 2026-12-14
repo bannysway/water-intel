@@ -48,14 +48,17 @@ def generate_feed(
     selected = items[:max_items]
 
     fg = FeedGenerator()
-    fg.title(os.getenv("WATER_INTEL_FEED_TITLE", "Water-Intel 水处理行业情报"))
-    fg.link(
-        href=os.getenv(
-            "WATER_INTEL_FEED_LINK",
-            "https://bannysway.github.io/water-intel/feed.xml",
-        ),
-        rel="self",
+    feed_url = os.getenv(
+        "WATER_INTEL_FEED_LINK",
+        "https://bannysway.github.io/water-intel/feed.xml",
     )
+    site_url = os.getenv(
+        "WATER_INTEL_SITE_LINK",
+        "https://bannysway.github.io/water-intel/",
+    )
+    fg.title(os.getenv("WATER_INTEL_FEED_TITLE", "Water-Intel 水处理行业情报"))
+    fg.link(href=feed_url, rel="self", type="application/rss+xml")
+    fg.link(href=site_url, rel="alternate")
     fg.description(
         os.getenv(
             "WATER_INTEL_FEED_DESC",
@@ -66,6 +69,9 @@ def generate_feed(
 
     # feedgen outputs entries in reverse order of add_entry, so iterate reversed
     # to keep newest entries at the top of the generated XML.
+    # Use scored_at as RSS pubDate so newly discovered items are never aged out
+    # by RSS readers with short retention windows (e.g. Folo free plan 7-day cap);
+    # original document dates remain explicitly stated inside 【时间口径】.
     for item in reversed(selected):
         fe = fg.add_entry()
         score_str = _format_score(float(item["score"]))
@@ -76,7 +82,7 @@ def generate_feed(
         fe.link(href=str(item["url"]))
         fe.category(term=category)
 
-        pub_dt = _parse_dt(item.get("published_at") or item.get("scored_at"))
+        pub_dt = _parse_dt(item.get("scored_at") or item.get("published_at"))
         fe.pubDate(pub_dt)
 
         summary_raw = str(item.get("summary") or "").strip()
