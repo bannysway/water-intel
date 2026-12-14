@@ -1,0 +1,12 @@
+.venv/
+.env
+state.db
+state.db-shm
+state.db-wal
+workspace/
+__pycache__/
+*.py[cod]
+.DS_Store
+*.egg-info/
+dist/
+build/
