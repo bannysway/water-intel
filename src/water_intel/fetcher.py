@@ -16,6 +16,7 @@ from bs4 import BeautifulSoup
 from markdownify import markdownify as md
 
 from .config import SourceConfig, ensure_runtime_dirs, make_item_id, normalize_url
+from .dedupe import find_duplicate, signature
 from .state import StateDB
 
 logger = logging.getLogger(__name__)
@@ -214,6 +215,7 @@ async def fetch_rss_source(
     source: SourceConfig,
     db: StateDB,
     use_crawl4ai: bool = True,
+    dup_pool: list[tuple[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Fetch a single RSS/Atom source via httpx + feedparser."""
     stat: dict[str, Any] = {
@@ -223,6 +225,7 @@ async def fetch_rss_source(
         "fetched": 0,
         "new": 0,
         "skipped_seen": 0,
+        "skipped_dup": 0,
         "error": None,
     }
     try:
@@ -254,6 +257,9 @@ async def fetch_rss_source(
         item_id = make_item_id(norm_url, title)
         if db.is_seen(item_id, norm_url):
             stat["skipped_seen"] += 1
+            continue
+        if dup_pool is not None and find_duplicate({"title": title}, dup_pool)[0]:
+            stat["skipped_dup"] += 1
             continue
 
         raw_summary = ""
@@ -306,6 +312,7 @@ async def fetch_web_source(
     db: StateDB,
     use_crawl4ai: bool = True,
     seen_batch: set[str] | None = None,
+    dup_pool: list[tuple[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Fetch a web listing page via crawl4ai (fallback httpx) and extract new articles."""
     stat: dict[str, Any] = {
@@ -315,6 +322,7 @@ async def fetch_web_source(
         "fetched": 0,
         "new": 0,
         "skipped_seen": 0,
+        "skipped_dup": 0,
         "engine": None,
         "error": None,
     }
@@ -339,6 +347,9 @@ async def fetch_web_source(
         item_id = make_item_id(norm_url, title)
         if db.is_seen(item_id, norm_url) or (seen_batch is not None and item_id in seen_batch):
             stat["skipped_seen"] += 1
+            continue
+        if dup_pool is not None and find_duplicate({"title": title}, dup_pool)[0]:
+            stat["skipped_dup"] += 1
             continue
 
         content_md = ""
@@ -389,15 +400,25 @@ async def fetch_all_sources(
     all_items: list[dict[str, Any]] = []
     stats: list[dict[str, Any]] = []
     seen_batch: set[str] = set()
+    # 内容级查重池：已入围条目 + 本批已接受条目（跨信源同题只留一条）
+    dup_pool: list[tuple[str, Any]] = [
+        (r["id"], signature({"title": r["title"]})) for r in db.get_feed_titles()
+    ]
 
     for source in sources:
         if not source.enabled:
             continue
         if source.type == "rss":
-            items, st = await fetch_rss_source(source, db, use_crawl4ai=use_crawl4ai)
+            items, st = await fetch_rss_source(
+                source, db, use_crawl4ai=use_crawl4ai, dup_pool=dup_pool
+            )
         else:
             items, st = await fetch_web_source(
-                source, db, use_crawl4ai=use_crawl4ai, seen_batch=seen_batch
+                source,
+                db,
+                use_crawl4ai=use_crawl4ai,
+                seen_batch=seen_batch,
+                dup_pool=dup_pool,
             )
 
         deduped_items: list[dict[str, Any]] = []
@@ -407,6 +428,7 @@ async def fetch_all_sources(
                     continue
                 seen_batch.add(it["id"])
             deduped_items.append(it)
+            dup_pool.append((it["id"], signature({"title": it["title"]})))
         st["new"] = len(deduped_items)
         all_items.extend(deduped_items)
         stats.append(st)

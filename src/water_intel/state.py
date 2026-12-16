@@ -40,7 +40,8 @@ class StateDB:
                 published_at TEXT,
                 scored_at TEXT,
                 scored_by TEXT,
-                in_feed INTEGER DEFAULT 0
+                in_feed INTEGER DEFAULT 0,
+                dup_of TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_items_feed
                 ON items (in_feed, score, scored_at DESC);
@@ -53,6 +54,11 @@ class StateDB:
             );
             """
         )
+        # 迁移：老库没有 dup_of 列
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(items)")}
+        if "dup_of" not in cols:
+            self.conn.execute("ALTER TABLE items ADD COLUMN dup_of TEXT")
+            self.conn.commit()
         self.conn.commit()
 
     def close(self) -> None:
@@ -78,11 +84,15 @@ class StateDB:
         scored_at: str,
         scored_by: str,
         min_score: float = 7.0,
+        dup_of: str | None = None,
     ) -> bool:
-        """Insert or update a scored item. Returns True if newly inserted."""
+        """Insert or update a scored item. Returns True if newly inserted.
+
+        dup_of 不为空表示该条被内容查重判定为已有条目的重复（in_feed 强制为 0）。
+        """
         norm_url = normalize_url(str(item["url"]))
         score = float(item["score"])
-        in_feed = 1 if score >= min_score else 0
+        in_feed = 0 if dup_of else (1 if score >= min_score else 0)
         key_metrics = json.dumps(item.get("key_metrics") or [], ensure_ascii=False)
         existing = self.conn.execute(
             "SELECT 1 FROM items WHERE id = ? OR url = ? LIMIT 1",
@@ -92,8 +102,8 @@ class StateDB:
             """
             INSERT INTO items (
                 id, url, title, source_name, category, score, summary,
-                reason, key_metrics, published_at, scored_at, scored_by, in_feed
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                reason, key_metrics, published_at, scored_at, scored_by, in_feed, dup_of
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 source_name = excluded.source_name,
@@ -105,7 +115,8 @@ class StateDB:
                 published_at = excluded.published_at,
                 scored_at = excluded.scored_at,
                 scored_by = excluded.scored_by,
-                in_feed = excluded.in_feed
+                in_feed = excluded.in_feed,
+                dup_of = excluded.dup_of
             """,
             (
                 str(item["id"]),
@@ -121,17 +132,62 @@ class StateDB:
                 scored_at,
                 scored_by,
                 in_feed,
+                dup_of,
             ),
         )
         self.conn.commit()
         return existing is None
+
+    def get_feed_titles(self) -> list[dict[str, str]]:
+        """已入围条目（in_feed=1）的 id 与标题，供抓取阶段做内容级查重。"""
+        rows = self.conn.execute(
+            "SELECT id, title FROM items WHERE in_feed = 1"
+        ).fetchall()
+        return [{"id": str(r["id"]), "title": str(r["title"])} for r in rows]
+
+    def reconcile_feed(self, min_score: float = 7.0) -> list[dict[str, Any]]:
+        """对已入库的入围条目做内容级查重：同题多留一。
+
+        排序规则：高分优先保留；同分保留先入库者（scored_at 早、再按写入顺序）。
+        被剔除者 in_feed 置 0，dup_of 记保留条目的 id。
+        """
+        from .dedupe import find_duplicate, signature
+
+        rows = self.conn.execute(
+            "SELECT id, title, score, scored_at, in_feed FROM items WHERE score >= ? "
+            "ORDER BY score DESC, scored_at ASC, rowid ASC",
+            (min_score,),
+        ).fetchall()
+        kept: list[tuple[str, tuple[Any, ...]]] = []
+        dropped: list[dict[str, Any]] = []
+        for r in rows:
+            item_id, title = str(r["id"]), str(r["title"])
+            kept_id, why = find_duplicate({"title": title}, kept)
+            if kept_id:
+                self.conn.execute(
+                    "UPDATE items SET in_feed = 0, dup_of = ? WHERE id = ?",
+                    (kept_id, item_id),
+                )
+                # 只回报本次由「入围」变「剔除」的，避免每次 publish 重复刷旧记录
+                if int(r["in_feed"] or 0) == 1:
+                    dropped.append(
+                        {"id": item_id, "title": title, "dup_of": kept_id, "why": why}
+                    )
+            else:
+                kept.append((item_id, signature({"title": title})))
+                self.conn.execute(
+                    "UPDATE items SET in_feed = 1, dup_of = NULL WHERE id = ?",
+                    (item_id,),
+                )
+        self.conn.commit()
+        return dropped
 
     def get_feed_items(self, min_score: float = 7.0, limit: int = 50) -> list[dict[str, Any]]:
         """Return latest items qualifying for the RSS feed (score >= min_score)."""
         rows = self.conn.execute(
             """
             SELECT * FROM items
-            WHERE score >= ?
+            WHERE score >= ? AND in_feed = 1
             ORDER BY COALESCE(published_at, scored_at) DESC, scored_at DESC
             LIMIT ?
             """,

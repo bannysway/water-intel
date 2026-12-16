@@ -111,8 +111,9 @@ def fetch(
             typer.echo(f"  [异常] {st['source_name']}: {st['error']}")
         else:
             eng = f" ({st['engine']})" if st.get("engine") else ""
+            dup = f"，内容查重跳过 {st['skipped_dup']} 条" if st.get("skipped_dup") else ""
             typer.echo(
-                f"  [正常] {st['source_name']}{eng}: 抓到 {st['fetched']} 条，去重跳过 {st['skipped_seen']} 条，新增 {st['new']} 条"
+                f"  [正常] {st['source_name']}{eng}: 抓到 {st['fetched']} 条，去重跳过 {st['skipped_seen']} 条{dup}，新增 {st['new']} 条"
             )
 
 
@@ -163,6 +164,11 @@ def publish(
             if float(item["score"]) >= min_score:
                 qualified_this_run += 1
 
+        # 内容级查重：同题多留一（高分优先，同分留先入库者），重复条目置 in_feed=0
+        dropped = db.reconcile_feed(min_score=min_score)
+        for d in dropped:
+            typer.echo(f"  [查重剔除] {d['title']}  ←  {d['why']}")
+
         feed_items = db.get_feed_items(min_score=min_score, limit=max_items)
         changed, feed_count = generate_feed(feed_items, output_path=feed_file, max_items=max_items)
 
@@ -181,6 +187,7 @@ def publish(
                 "updated": updated,
                 "skipped_invalid": skipped_invalid,
                 "qualified_this_run": qualified_this_run,
+                "deduped": len(dropped),
                 "feed_count": feed_count,
                 "feed_changed": changed,
                 "pushed": pushed,
@@ -189,7 +196,7 @@ def publish(
 
     typer.echo(
         f"发布完成：入库新增 {inserted} 条，更新 {updated} 条，非法跳过 {skipped_invalid} 条，"
-        f"本批 ≥{min_score:g} 分 {qualified_this_run} 条。"
+        f"本批 ≥{min_score:g} 分 {qualified_this_run} 条，查重剔除 {len(dropped)} 条。"
     )
     typer.echo(
         f"RSS 文件：{feed_file}（当前共 {feed_count} 条，变更={'是' if changed else '否'}）"
