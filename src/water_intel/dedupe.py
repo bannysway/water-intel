@@ -21,12 +21,19 @@ _STD_RE = re.compile(
 )
 # 文件文号：环办水体〔2026〕13号 / 国办发〔2026〕5号
 _DOC_RE = re.compile(r"〔\s*(?:19|20)\d{2}\s*〕\s*\d+\s*号")
+# 《文件/规划/标准名称》（≥6个字符），用于跨媒体报道同一份文件时判重
+_QUOTED_TITLE_RE = re.compile(r"《([^《》]{6,})》")
+# 显著金额/规模锚点（排除元/吨日报报价和日期，防止生意社日报误杀）
+_ANCHOR_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(亿元|亿|万元|万\s*m[³3]/d|万吨(?:/[日天d])?|万立方米|%|％)"
+)
 _NUM_RE = re.compile(r"\d+(?:\.\d+)?")
 _STRIP_RE = re.compile(r"[\s\u3000《》<>“”\"'‘’（）()【】\[\]，,。.、：:；;·—–\-/\\|｜%％]+")
 
 # 相似度阈值：在现有 feed 标题上标定，0.72 能命中改写稿（如「三部门『联合』印发…」0.82），
 # 同时低于同题不同事的水平。
 TITLE_SIM_THRESHOLD = 0.72
+ANCHOR_SIM_THRESHOLD = 0.42
 
 
 def _norm_title(title: str) -> str:
@@ -55,6 +62,24 @@ def _doc_keys(text: str) -> frozenset[str]:
     return frozenset(out)
 
 
+def _quoted_title_keys(text: str) -> frozenset[str]:
+    out = set()
+    for m in _QUOTED_TITLE_RE.findall(text or ""):
+        normed = _norm_title(m)
+        if len(normed) >= 6:
+            out.add(normed)
+    return frozenset(out)
+
+
+def _salient_anchors(text: str) -> frozenset[str]:
+    s = unicodedata.normalize("NFKC", text or "").lower()
+    out = set()
+    for num, unit in _ANCHOR_RE.findall(s):
+        u = unit.replace(" ", "").replace("％", "%").replace("m3", "m³")
+        out.add(f"{num}{u}")
+    return frozenset(out)
+
+
 def signature(item: dict[str, Any]) -> tuple[Any, ...]:
     """提取用于判重的标题特征（只看标题，避免正文引用他项标准造成误杀）。"""
     title = str(item.get("title") or "")
@@ -65,6 +90,8 @@ def signature(item: dict[str, Any]) -> tuple[Any, ...]:
         _std_keys(title),
         _doc_keys(title),
         frozenset(_NUM_RE.findall(unicodedata.normalize("NFKC", title))),
+        _quoted_title_keys(title),
+        _salient_anchors(title),
     )
 
 
@@ -84,12 +111,18 @@ def is_duplicate(sig_a: tuple[Any, ...], sig_b: tuple[Any, ...]) -> tuple[bool, 
     doc_a, doc_b = sig_a[3], sig_b[3]
     if doc_a and doc_b and (doc_a & doc_b):
         return True, f"文号相同 {sorted(doc_a & doc_b)[0]}"
+    # 1.5) 同一《文件/规划/方案名称》
+    q_a, q_b = sig_a[5], sig_b[5]
+    if q_a and q_b and (q_a & q_b):
+        return True, f"同名文件 《{sorted(q_a & q_b)[0][:18]}》"
     # 2) 标题高度相似，且数字集合完全一致（防止日报式句式误杀）
-    if sig_a[4] != sig_b[4]:
-        return False, ""
     sim = similarity(sig_a, sig_b)
-    if sim >= TITLE_SIM_THRESHOLD:
+    if sig_a[4] == sig_b[4] and sim >= TITLE_SIM_THRESHOLD:
         return True, f"标题相似度 {sim:.2f}"
+    # 3) 跨媒体报道同一笔中标/涨跌幅：共享显著金额/规模锚点且主题相似
+    anc_a, anc_b = sig_a[6], sig_b[6]
+    if anc_a and anc_b and (anc_a & anc_b) and sim >= ANCHOR_SIM_THRESHOLD:
+        return True, f"同金额/规模锚点 {sorted(anc_a & anc_b)[0]} (sim={sim:.2f})"
     return False, ""
 
 
