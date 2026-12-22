@@ -182,6 +182,15 @@ class StateDB:
         self.conn.commit()
         return dropped
 
+    @staticmethod
+    def _row_to_item(r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        try:
+            d["key_metrics"] = json.loads(d.get("key_metrics") or "[]")
+        except json.JSONDecodeError:
+            d["key_metrics"] = []
+        return d
+
     def get_feed_items(self, min_score: float = 7.0, limit: int = 50) -> list[dict[str, Any]]:
         """Return latest items qualifying for the RSS feed (score >= min_score)."""
         rows = self.conn.execute(
@@ -193,15 +202,27 @@ class StateDB:
             """,
             (min_score, limit),
         ).fetchall()
-        results: list[dict[str, Any]] = []
-        for r in rows:
-            d = dict(r)
-            try:
-                d["key_metrics"] = json.loads(d.get("key_metrics") or "[]")
-            except json.JSONDecodeError:
-                d["key_metrics"] = []
-            results.append(d)
-        return results
+        return [self._row_to_item(r) for r in rows]
+
+    def get_feed_items_by_ids(
+        self, ids: list[str], min_score: float = 7.0
+    ) -> list[dict[str, Any]]:
+        """按 id 集合取当前仍在 feed 中（in_feed=1、未被查重剔除）的入围条目。
+
+        用于飞书推送：只取本批新入库且最终保留在 RSS 里的条目。
+        """
+        if not ids:
+            return []
+        marks = ",".join("?" for _ in ids)
+        rows = self.conn.execute(
+            f"""
+            SELECT * FROM items
+            WHERE id IN ({marks}) AND score >= ? AND in_feed = 1
+            ORDER BY score DESC, COALESCE(published_at, scored_at) DESC, scored_at DESC
+            """,
+            (*ids, min_score),
+        ).fetchall()
+        return [self._row_to_item(r) for r in rows]
 
     def log_run(self, stage: str, details: dict[str, Any]) -> None:
         self.conn.execute(

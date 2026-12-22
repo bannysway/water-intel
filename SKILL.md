@@ -37,6 +37,11 @@ description: 水处理行业情报管线（Water-Intel）双端通用执行说�
    - 仅筛选 `score >= 7` 的条目生成标准 RSS 2.0：`docs/rss.xml`（保留最近 50 条，按时间倒序，标题格式 `[分数分 | 分类] 精简标题`）。
    - 若 `docs/rss.xml` 有实质变更且已配置远程仓库，自动执行 `git add docs/rss.xml && git commit && git push`。
    - 本地测试可追加 `--no-push`。
+   - **飞书群推送（默认开启）**：若本批有新入库且查重后仍在 RSS 中（`in_feed=1`）的 `≥7` 分条目，自动向飞书群自定义机器人发送一张交互卡片（标题「Water-Intel 水处理情报（YYYY-MM-DD · 新增 N 条）」，每条含 `[分数分 | 分类] 标题`、三段摘要与原文链接，底部附 RSS 订阅地址 `https://bannysway.github.io/water-intel/rss.xml`）。
+     - 配置：项目根目录 `.env`（从 `.env.example` 复制）填 `FEISHU_WEBHOOK_URL`，开启签名校验时再填 `FEISHU_WEBHOOK_SECRET`。`.env` 已被 `.gitignore` 排除，禁止提交到 Git。
+     - 未配置 Webhook 时静默跳过；网络超时或接口报错仅打印 `[警告]`，**不中断**入库与 Git 推送。
+     - 本批 0 新增、或全部被查重剔除时不触发推送；临时关闭用 `--no-feishu`。
+     - 排版验收：`uv run water-intel test-feishu`（读取 `docs/rss.xml` 最新 3 条发一张测试卡片到飞书群）。
 
 5. **输出简短执行简报**
    用 5–10 行汇报：启用信源数 / 异常信源、新增条数 / ≥7 分入围条数、入围标题清单（前 5 条）、`docs/rss.xml` 当前总数与 Git 推送状态。

@@ -23,6 +23,7 @@ from .config import (
     load_env,
     load_sources,
 )
+from .feishu import build_card, get_webhook_config, send_card
 from .fetcher import fetch_all_sources
 from .git_ops import commit_and_push_feed
 from .rss import generate_feed
@@ -125,8 +126,9 @@ def publish(
     min_score: float = typer.Option(7.0, "--min-score", help="进入 RSS 的最低分数阈值"),
     max_items: int = typer.Option(50, "--max-items", help="RSS 最大保留条数"),
     no_push: bool = typer.Option(False, "--no-push", help="仅生成 feed.xml，不执行 git commit/push"),
+    no_feishu: bool = typer.Option(False, "--no-feishu", help="不推送飞书群机器人卡片"),
 ) -> None:
-    """读取 scored.json，更新 state.db，生成 docs/feed.xml 并按需推送 Git。"""
+    """读取 scored.json，更新 state.db，生成 docs/feed.xml 并按需推送 Git 与飞书群。"""
     ensure_runtime_dirs()
     load_env()
     if not scored_file.exists():
@@ -148,6 +150,7 @@ def publish(
     updated = 0
     skipped_invalid = 0
     qualified_this_run = 0
+    inserted_ids: list[str] = []
 
     with StateDB(STATE_DB_PATH) as db:
         for item in items:
@@ -159,6 +162,7 @@ def publish(
             is_new = db.upsert_scored_item(item, scored_at=scored_at, scored_by=scored_by, min_score=min_score)
             if is_new:
                 inserted += 1
+                inserted_ids.append(str(item["id"]))
             else:
                 updated += 1
             if float(item["score"]) >= min_score:
@@ -172,12 +176,42 @@ def publish(
         feed_items = db.get_feed_items(min_score=min_score, limit=max_items)
         changed, feed_count = generate_feed(feed_items, output_path=feed_file, max_items=max_items)
 
+        # 飞书推送对象：本批新入库、且查重后仍留在 feed 中（in_feed=1）的 ≥min_score 条目
+        feishu_items = (
+            []
+            if no_feishu
+            else db.get_feed_items_by_ids(inserted_ids, min_score=min_score)
+        )
+
         git_msg = "已按 --no-push 跳过 git 操作。"
         pushed = False
         if not no_push and changed:
             pushed, git_msg = commit_and_push_feed(feed_path=feed_file)
         elif not no_push and not changed:
             git_msg = "docs/feed.xml 内容未变化，跳过 git commit/push。"
+
+        # Git 之后推送飞书：任何超时/接口报错只告警，不影响已完成的入库与推送
+        feishu_status = "skipped"
+        feishu_msg = "本批无新入库的入围条目，未推送飞书。"
+        if no_feishu:
+            feishu_msg = "已按 --no-feishu 跳过飞书推送。"
+        elif feishu_items:
+            card = build_card(
+                [
+                    {
+                        "score": x["score"],
+                        "category": x["category"],
+                        "title": x["title"],
+                        "summary": x["summary"],
+                        "url": x["url"],
+                    }
+                    for x in feishu_items
+                ]
+            )
+            try:
+                feishu_status, feishu_msg = send_card(card)
+            except Exception as exc:  # noqa: BLE001 - 飞书异常不得中断发布流程
+                feishu_status, feishu_msg = "failed", f"飞书推送异常（{type(exc).__name__}），不影响入库与 Git 推送"
 
         db.log_run(
             "publish",
@@ -191,6 +225,9 @@ def publish(
                 "feed_count": feed_count,
                 "feed_changed": changed,
                 "pushed": pushed,
+                "feishu_status": feishu_status,
+                "feishu_items": len(feishu_items),
+                "feishu_msg": feishu_msg,
             },
         )
 
@@ -202,6 +239,97 @@ def publish(
         f"RSS 文件：{feed_file}（当前共 {feed_count} 条，变更={'是' if changed else '否'}）"
     )
     typer.echo(f"Git 状态：{git_msg}")
+    if feishu_status == "sent":
+        typer.echo(f"飞书推送：成功，已推送 {len(feishu_items)} 条入围情报。")
+    elif feishu_status == "failed":
+        typer.echo(f"[警告] {feishu_msg}")
+    elif no_feishu or feishu_items:
+        typer.echo(f"飞书推送：{feishu_msg}")
+
+
+def _parse_rss_for_card(rss_path: Path, limit: int = 3) -> list[dict[str, Any]]:
+    """从 docs/rss.xml 读取最新若干条，解析成飞书卡片条目（供 test-feishu 验收排版）。"""
+    import re
+    import xml.etree.ElementTree as ET
+
+    from bs4 import BeautifulSoup
+
+    tree = ET.parse(rss_path)
+    out: list[dict[str, Any]] = []
+    for node in tree.getroot().iter("item"):
+        if len(out) >= limit:
+            break
+        raw_title = (node.findtext("title") or "").strip()
+        score: float = 0.0
+        category = ""
+        title = raw_title
+        m = re.match(r"^\[(\d+(?:\.\d+)?)分\s*\|\s*(.+?)\]\s*(.*)$", raw_title)
+        if m:
+            score = float(m.group(1))
+            category = m.group(2).strip()
+            title = m.group(3).strip()
+        link = (node.findtext("link") or "").strip()
+        desc = node.findtext("description") or ""
+        summary_parts: list[str] = []
+        if desc:
+            soup = BeautifulSoup(desc, "html.parser")
+            for p in soup.find_all("p"):
+                text = p.get_text(" ", strip=True)
+                if not text:
+                    continue
+                a = p.find("a")
+                if a is not None and "原文链接" in text:
+                    if not link:
+                        link = str(a.get("href") or "").strip()
+                    continue
+                if text.startswith(("关键指标：", "评分依据：", "评分：")):
+                    continue
+                summary_parts.append(text)
+        out.append(
+            {
+                "score": score,
+                "category": category,
+                "title": title or raw_title,
+                "summary": "\n".join(summary_parts),
+                "url": link,
+            }
+        )
+    return out
+
+
+@app.command("test-feishu")
+def test_feishu(
+    feed_file: Path = typer.Option(FEED_PATH, "--feed", help="要读取的 RSS 文件路径"),
+    count: int = typer.Option(3, "--count", min=1, max=10, help="取最新几条发送"),
+) -> None:
+    """读取 docs/rss.xml 最新 3 条，发一张测试卡片到飞书群以验收排版。"""
+    ensure_runtime_dirs()
+    load_env()
+    if not feed_file.exists():
+        typer.echo(f"未找到 RSS 文件: {feed_file}")
+        raise typer.Exit(code=1)
+    webhook_url, secret = get_webhook_config()
+    if not webhook_url:
+        typer.echo(
+            "未配置 FEISHU_WEBHOOK_URL：请在项目根目录把 .env.example 复制为 .env，"
+            "填入飞书群机器人 Webhook 地址后再运行本命令。"
+        )
+        raise typer.Exit(code=1)
+    items = _parse_rss_for_card(feed_file, limit=count)
+    if not items:
+        typer.echo(f"RSS 文件里没有可发送的条目: {feed_file}")
+        raise typer.Exit(code=1)
+
+    card = build_card(
+        items,
+        note=f"测试消息：取自 {feed_file.name} 最新 {len(items)} 条，用于验收卡片排版。",
+    )
+    status, msg = send_card(card, webhook_url=webhook_url, secret=secret)
+    if status == "sent":
+        typer.echo(f"测试卡片已发送到飞书群（取自 {feed_file.name} 最新 {len(items)} 条）。")
+    else:
+        typer.echo(f"[警告] {msg}")
+        raise typer.Exit(code=1)
 
 
 @app.command("run-api")
@@ -212,6 +340,7 @@ def run_api(
     max_items: int = typer.Option(50, "--max-items", help="RSS 最大保留条数"),
     no_crawl4ai: bool = typer.Option(False, "--no-crawl4ai", help="跳过 crawl4ai，直接使用 httpx 抓取"),
     no_push: bool = typer.Option(False, "--no-push", help="仅生成 feed.xml，不执行 git commit/push"),
+    no_feishu: bool = typer.Option(False, "--no-feishu", help="不推送飞书群机器人卡片"),
 ) -> None:
     """一键全自动兜底模式：fetch -> OpenAI 兼容 API 打分 -> publish。"""
     fetch(sources_file=sources_file, output=PENDING_PATH, no_crawl4ai=no_crawl4ai)
@@ -224,6 +353,7 @@ def run_api(
         min_score=min_score,
         max_items=max_items,
         no_push=no_push,
+        no_feishu=no_feishu,
     )
 
 
